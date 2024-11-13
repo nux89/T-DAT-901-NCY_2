@@ -1,3 +1,8 @@
 fastapi
-uvicorn[standard]
+uvicorn
+requests
 kafka-python
+schedule
+python-dotenv
+pandas
+pyarrow
