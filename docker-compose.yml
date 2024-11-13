@@ -4,8 +4,8 @@ services:
   app:
     container_name: app
     build:
-      context: ./Application
-      dockerfile: Api/Dockerfile
+      context: ./Application/Api
+      dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
       - kafka
@@ -63,60 +63,39 @@ services:
         ipv4_address: 172.21.0.5
 
   spark-master:
-    build:
-      context: ./spark/apps
-    depends_on:
-      - app
-      - kafka
-      - influxdb
-    ports:
-      - "7077:7077"
-      - "8080:8080"
+    image: bitnami/spark:latest
+    container_name: spark-master
     environment:
       SPARK_MODE: master
+      SPARK_MASTER_HOST: spark-master
       SPARK_RPC_AUTHENTICATION_ENABLED: "no"
       SPARK_RPC_ENCRYPTION_ENABLED: "no"
       SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
       SPARK_SSL_ENABLED: "no"
-      SPARK_MASTER_HOST: 172.21.0.4
-      KAFKA_BOOTSTRAP_SERVERS: 172.21.0.5:9092
-      KAFKA_DEFAULT_TOPIC: default_topic
-      KAFKA_TRANSACTION_TOPIC: transaction_topic
-      INFLUXDB_HOST: influxdb
-      INFLUXDB_V2_URL: http://influxdb:8086
-      INFLUXDB_V2_TOKEN: your_influxdb_token
-      INFLUXDB_V2_ORG: your_org
-      INFLUXDB_V2_VERIFY_SSL: "false"
-      INFLUXDB_BUCKET: your_bucket
-    volumes:
-      - spark-data:/opt/bitnami/spark/spark/data
+    ports:
+      - "7077:7077"  # Port RPC pour les workers
+      - "8080:8080"  # Interface web Spark Master
+    depends_on:
+      - app
+      - kafka
+      - influxdb
     networks:
       consumer-net:
         ipv4_address: 172.21.0.4
       influxdb-net:
-    deploy:
-      resources:
-        limits:
-          cpus: "3"
-          memory: 3G
 
   spark-worker:
     image: bitnami/spark:latest
-    command: bin/spark-class org.apache.spark.deploy.worker.Worker spark://172.21.0.4:7077
+    container_name: spark-worker
+    command: bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     depends_on:
       - spark-master
     environment:
       SPARK_MODE: worker
       SPARK_WORKER_CORES: 2
       SPARK_WORKER_MEMORY: 2g
-      SPARK_MASTER_URL: spark://172.21.0.4:7077
     networks:
       - consumer-net
-    deploy:
-      resources:
-        limits:
-          cpus: "2"
-          memory: 2G
 
   influxdb:
     image: influxdb:latest
@@ -142,6 +121,7 @@ services:
     restart: unless-stopped
     depends_on:
       - influxdb
+      - prometheus
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin_password
@@ -153,6 +133,16 @@ services:
     networks:
       - grafana-net
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - grafana-net
+
   telegraf:
     image: telegraf:latest
     entrypoint: /start_telegraf.sh
@@ -161,7 +151,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./spark/telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
-      - ./spark/telegraf/start_telegraf.sh:/start_telegraf.sh
+      - ./spark/telegraf/start_telegraf.sh:/start_telegraf.sh:ro
     environment:
       - INFLUXDB_URL=http://influxdb:8086
       - INFLUXDB_TOKEN=your_influxdb_token
