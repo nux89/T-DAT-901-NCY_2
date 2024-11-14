@@ -1,0 +1,187 @@
+services:
+  app:
+    container_name: app
+    build:
+      context: ./Application/Api
+      dockerfile: Dockerfile
+    depends_on:
+      - kafka
+    env_file:
+      - ./Application/Api/.env
+    command: >
+      sh -c "uvicorn main:app --host 0.0.0.0 --port 5000 --workers 1"
+    restart: unless-stopped
+    ports:
+      - "80:5000"
+      - "443:5000"
+    environment:
+      ENABLE_STREAMER: "true"
+      ENABLE_SCRAPER: "true"
+      ENABLE_HISTORICAL: "true"
+      KAFKA__BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA__DEFAULT_TOPIC: default_topic
+      KAFKA__TRANSACTION_TOPIC: transaction_topic
+    networks:
+      - producer-net
+    volumes:
+      - ./Application/Data/Trades/aggTrades:/app/app-data/trades/aggTrades:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
+
+  zookeeper:
+    image: "bitnami/zookeeper:latest"
+    ports:
+      - "2181:2181"
+    environment:
+      ALLOW_ANONYMOUS_LOGIN: "yes"
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - producer-net
+
+  kafka:
+    image: bitnami/kafka:latest
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "9092:9092"
+      - "7071:7071"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 100
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_JMX_PORT: 7071
+      JMX_EXPORTER_PORT: 7071
+    networks:
+      - producer-net
+      - consumer-net
+    volumes:
+      - ./kafka-config/kafka.yml:/etc/jmx-exporter/kafka.yml
+      - ./jars/jmx_prometheus_javaagent.jar:/opt/bitnami/kafka/jmx_prometheus_javaagent.jar
+
+  spark-master:
+    image: bitnami/spark:latest
+    container_name: spark-master
+    environment:
+      SPARK_MODE: master
+      SPARK_MASTER_HOST: spark-master
+      SPARK_RPC_AUTHENTICATION_ENABLED: "no"
+      SPARK_RPC_ENCRYPTION_ENABLED: "no"
+      SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
+      SPARK_SSL_ENABLED: "no"
+    ports:
+      - "7077:7077"
+      - "8080:8080"
+    depends_on:
+      - app
+      - kafka
+      - influxdb
+    networks:
+      - consumer-net
+      - influxdb-net
+
+  spark-worker:
+    image: bitnami/spark:latest
+    container_name: spark-worker
+    command: bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    depends_on:
+      - spark-master
+    environment:
+      SPARK_MODE: worker
+      SPARK_WORKER_CORES: 2
+      SPARK_WORKER_MEMORY: 2g
+    networks:
+      - consumer-net
+
+  influxdb:
+    image: influxdb:latest
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: your_username
+      DOCKER_INFLUXDB_INIT_PASSWORD: your_password
+      DOCKER_INFLUXDB_INIT_ORG: your_org
+      DOCKER_INFLUXDB_INIT_BUCKET: your_bucket
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: your_influxdb_token
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    networks:
+      - influxdb-net
+      - grafana-net
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    depends_on:
+      - influxdb
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin_password
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana-data/storage:/var/lib/grafana
+      - ./grafana-data/grafana.ini:/etc/grafana/grafana.ini:ro
+    networks:
+      - grafana-net
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - grafana-net
+
+  telegraf:
+    image: telegraf:latest
+    entrypoint: /start_telegraf.sh
+    depends_on:
+      - influxdb
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./spark/telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+      - ./spark/telegraf/start_telegraf.sh:/start_telegraf.sh:ro
+    environment:
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=your_influxdb_token
+      - INFLUXDB_ORG=your_org
+      - INFLUXDB_METRICS_BUCKET=metrics_bucket
+    networks:
+      - influxdb-net
+    restart: unless-stopped
+
+networks:
+  influxdb-net:
+    driver: bridge
+  grafana-net:
+    driver: bridge
+  producer-net:
+    driver: bridge
+  consumer-net:
+    driver: bridge
+
+volumes:
+  influxdb-data:
+  influxdb-config:
+  spark-data:
