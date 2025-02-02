@@ -51,6 +51,7 @@ services:
       - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
       - SPARK_SSL_ENABLED=no
       - SPARK_CHECKPOINT_DIR=/opt/bitnami/spark/data/checkpoints/master
+    restart: always
     volumes:
       - spark-data:/opt/bitnami/spark/data
 
@@ -66,6 +67,7 @@ services:
       - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
       - SPARK_SSL_ENABLED=no
       - SPARK_CHECKPOINT_DIR=/opt/bitnami/spark/data/checkpoints/worker
+    restart: always
     volumes:
       - spark-data:/opt/bitnami/spark/data
     depends_on:
@@ -85,6 +87,7 @@ services:
       - SPARK_SSL_ENABLED=no
       - SPARK_CHECKPOINT_DIR=/opt/bitnami/spark/data/checkpoints/analyzer
       - SPARK_PYTHON_APP=metrics_analyzer.py
+    restart: always
     volumes:
       - spark-data:/opt/bitnami/spark/data
     depends_on:
