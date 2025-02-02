@@ -21,6 +21,10 @@ services:
       KAFKA__BOOTSTRAP_SERVERS: kafka:9092
       KAFKA__DEFAULT_TOPIC: default_topic
       KAFKA__TRANSACTION_TOPIC: transaction_topic
+      NUXT_INFLUXDB_URL: http://influxdb:8086
+      NUXT_INFLUXDB_TOKEN: your_influxdb_token
+      NUXT_INFLUXDB_ORG: your_org
+      NUXT_INFLUXDB_BUCKET: crypto_db
     networks:
       - producer-net
       - consumer-net
