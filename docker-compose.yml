@@ -39,7 +39,7 @@ services:
       ALLOW_ANONYMOUS_LOGIN: "yes"
     networks:
       producer-net:
-        ipv4_address: 172.30.0.3
+        ipv4_address: 172.22.0.3
 
   kafka:
     image: bitnami/kafka:2.5.0
@@ -63,9 +63,9 @@ services:
       JMX_EXPORTER_PORT: 7071
     networks:
       producer-net:
-        ipv4_address: 172.30.0.2
+        ipv4_address: 172.22.0.2
       consumer-net:
-        ipv4_address: 172.21.0.5
+        ipv4_address: 172.23.0.5
     volumes:
       - ./kafka-config/kafka.yml:/etc/jmx-exporter/kafka.yml
       - ./jars/jmx_prometheus_javaagent.jar:/opt/bitnami/kafka/jmx_prometheus_javaagent.jar
@@ -88,7 +88,7 @@ services:
       - influxdb
     networks:
       consumer-net:
-        ipv4_address: 172.21.0.4
+        ipv4_address: 172.23.0.4
       influxdb-net:
 
   spark-worker:
@@ -170,19 +170,29 @@ services:
 
 networks:
   influxdb-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+          gateway: 172.20.0.1
   grafana-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.0.0/16
+          gateway: 172.21.0.1
   producer-net:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.30.0.0/16
-          gateway: 172.30.0.1
+        - subnet: 172.22.0.0/16
+          gateway: 172.22.0.1
   consumer-net:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.31.0.0/16
-          gateway: 172.31.0.1
+        - subnet: 172.23.0.0/16
+          gateway: 172.23.0.1
 
 volumes:
   influxdb-data:
