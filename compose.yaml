@@ -50,6 +50,7 @@ services:
       - SPARK_RPC_ENCRYPTION_ENABLED=no
       - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
       - SPARK_SSL_ENABLED=no
+      - SPARK_CHECKPOINT_DIR=/opt/bitnami/spark/data/checkpoints/master
     volumes:
       - spark-data:/opt/bitnami/spark/data
 
@@ -64,6 +65,26 @@ services:
       - SPARK_RPC_ENCRYPTION_ENABLED=no
       - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
       - SPARK_SSL_ENABLED=no
+      - SPARK_CHECKPOINT_DIR=/opt/bitnami/spark/data/checkpoints/worker
+    volumes:
+      - spark-data:/opt/bitnami/spark/data
+    depends_on:
+      - spark-master
+      - kafka
+
+  spark-analyzer:
+    build: ./spark/apps
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=4G
+      - SPARK_WORKER_CORES=2
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+      - SPARK_RPC_ENCRYPTION_ENABLED=no
+      - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
+      - SPARK_SSL_ENABLED=no
+      - SPARK_CHECKPOINT_DIR=/opt/bitnami/spark/data/checkpoints/analyzer
+      - SPARK_PYTHON_APP=metrics_analyzer.py
     volumes:
       - spark-data:/opt/bitnami/spark/data
     depends_on:
