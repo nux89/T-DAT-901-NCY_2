@@ -1,243 +1,74 @@
-services:
-  app:
-    container_name: app
-    build:
-      context: ./Application/Api
-      dockerfile: Dockerfile
-    depends_on:
-      - kafka
-    env_file:
-      - ./Application/Api/.env
-    command: >
-      sh -c "uvicorn main:app --host 0.0.0.0 --port 5000 --workers 1"
-    restart: unless-stopped
-    ports:
-      - "80:5000"
-      - "443:5000"
-    environment:
-      ENABLE_STREAMER: "true"
-      ENABLE_SCRAPER: "true"
-      ENABLE_HISTORICAL: "true"
-      KAFKA__BOOTSTRAP_SERVERS: kafka:9092
-      KAFKA__DEFAULT_TOPIC: default_topic
-      KAFKA__TRANSACTION_TOPIC: transaction_topic
-      NUXT_INFLUXDB_URL: http://influxdb:8086
-      NUXT_INFLUXDB_TOKEN: your_influxdb_token
-      NUXT_INFLUXDB_ORG: your_org
-      NUXT_INFLUXDB_BUCKET: crypto_db
-    networks:
-      - producer-net
-      - consumer-net
-    volumes:
-      - ./Application/Data/Trades/aggTrades:/app/app-data/trades/aggTrades:ro
-    deploy:
-      resources:
-        limits:
-          cpus: "2"
-          memory: 2G
+version: '3.8'
 
+services:
   zookeeper:
-    image: "bitnami/zookeeper:latest"
-    container_name: zookeeper
+    image: wurstmeister/zookeeper
     ports:
       - "2181:2181"
     environment:
-      ALLOW_ANONYMOUS_LOGIN: "yes"
-      ZOO_MAX_CLIENT_CNXNS: "0"
-      ZOO_4LW_COMMANDS_WHITELIST: "*"
-      ZOO_CLIENT_CNXN_SOCKET: "org.apache.zookeeper.ClientCnxnSocketNetty"
-      ZOO_ADMIN_ENABLE_SERVER: "false"
-    healthcheck:
-      test: ["CMD", "nc", "-z", "localhost", "2181"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - producer-net
-    volumes:
-      - zookeeper_data:/bitnami/zookeeper
+      ZOOKEEPER_CLIENT_PORT: 2181
 
   kafka:
-    image: bitnami/kafka:latest
-    container_name: kafka
-    depends_on:
-      zookeeper:
-        condition: service_healthy
+    image: wurstmeister/kafka
     ports:
       - "9092:9092"
-      - "29092:29092"
     environment:
-      KAFKA_CFG_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
-      KAFKA_CFG_LISTENERS: INTERNAL://:9092,EXTERNAL://:29092
-      KAFKA_CFG_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:29092
-      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: INTERNAL
-      ALLOW_PLAINTEXT_LISTENER: "yes"
-      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
-      KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-    networks:
-      - producer-net
-      - consumer-net
-
-
-  spark-master:
-    build:
-      context: ./spark/apps
-    container_name: spark-master
+      KAFKA_ADVERTISED_HOST_NAME: kafka
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_CREATE_TOPICS: "currencies:1:1"
     depends_on:
-      - app
-      - kafka
-      - influxdb
+      - zookeeper
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui
     ports:
-      - "7077:7077"
       - "8080:8080"
     environment:
-      SPARK_MASTER_HOST: spark-master
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    networks:
-      - consumer-net
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    depends_on:
+      - kafka
 
-  spark-consumer:
+  scrapper:
     build:
-      context: ./spark/apps
+      context: ./Application/Api
       dockerfile: Dockerfile
-    container_name: spark-consumer
+    environment:
+      KAFKA__BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      - kafka
+
+  spark-master:
+    build: ./spark/apps
+    ports:
+      - "8081:8080"
+      - "7077:7077"
+    environment:
+      - SPARK_MODE=master
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+      - SPARK_RPC_ENCRYPTION_ENABLED=no
+      - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
+      - SPARK_SSL_ENABLED=no
+    volumes:
+      - spark-data:/opt/bitnami/spark/data
+
+  spark-worker:
+    build: ./spark/apps
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=1G
+      - SPARK_WORKER_CORES=1
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+      - SPARK_RPC_ENCRYPTION_ENABLED=no
+      - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
+      - SPARK_SSL_ENABLED=no
+    volumes:
+      - spark-data:/opt/bitnami/spark/data
     depends_on:
       - spark-master
       - kafka
-      - influxdb
-    environment:
-      SPARK_MASTER: spark://spark-master:7077
-      KAFKA_BROKER: kafka:9092
-      KAFKA_TOPIC: default_topic
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      INFLUXDB_URL: http://influxdb:8086
-      INFLUXDB_BUCKET: your_bucket
-      INFLUXDB_ORG: your_org
-      INFLUXDB_TOKEN: your_influxdb_token
-      PYTHONPATH: /opt/bitnami/spark/apps/src
-    volumes:
-      - ./spark/apps:/opt/spark/apps
-      - ./spark/jars:/opt/spark/jars
-      - ./spark/apps:/opt/bitnami/spark/apps
-    networks:
-      - consumer-net
-    command:
-      sh -c "pip3 install --no-cache-dir influxdb-client pyspark spark pandas &&
-           /opt/bitnami/spark/bin/spark-submit
-           --master spark://spark-master:7077
-           --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0
-           /opt/bitnami/spark/apps/main.py"
-
-  spark-worker:
-    build:
-      context: ./spark/apps
-      dockerfile: Dockerfile
-    command: bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
-    depends_on:
-      - spark-master
-    environment:
-      SPARK_MODE: worker
-      SPARK_WORKER_CORES: 2
-      SPARK_WORKER_MEMORY: 2g
-    networks:
-      - consumer-net
-
-  influxdb:
-    image: influxdb:latest
-    container_name: influxdb
-    restart: unless-stopped
-    ports:
-      - "8086:8086"
-    environment:
-      DOCKER_INFLUXDB_INIT_MODE: setup
-      DOCKER_INFLUXDB_INIT_USERNAME: your_username
-      DOCKER_INFLUXDB_INIT_PASSWORD: your_password
-      DOCKER_INFLUXDB_INIT_ORG: your_org
-      DOCKER_INFLUXDB_INIT_BUCKET: your_bucket
-      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: your_influxdb_token
-    volumes:
-      - influxdb-data:/var/lib/influxdb2
-    networks:
-      - consumer-net
-      - influxdb-net
-
-  grafana:
-    image: grafana/grafana:latest
-    restart: unless-stopped
-    depends_on:
-      - influxdb
-      - prometheus
-    environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin_password
-    ports:
-      - "3000:3000"
-    volumes:
-      - ./grafana-data/storage:/var/lib/grafana
-      - ./grafana-data/grafana.ini:/etc/grafana/grafana.ini:ro
-    networks:
-      - grafana-net
-
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: prometheus
-    ports:
-      - "9090:9090"
-    volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    networks:
-      - grafana-net
-
-  telegraf:
-    image: telegraf:latest
-    container_name: telegraf
-    depends_on:
-      - influxdb
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./spark/telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
-    environment:
-      - INFLUXDB_URL=http://influxdb:8086
-      - INFLUXDB_TOKEN=your_influxdb_token
-      - INFLUXDB_ORG=your_org
-    networks:
-      - influxdb-net
-    restart: unless-stopped
-    privileged: true
-
-  node-exporter:
-    image: prom/node-exporter:latest
-    container_name: node-exporter
-    restart: unless-stopped
-    privileged: true
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    command:
-      - '--path.procfs=/host/proc'
-      - '--path.rootfs=/rootfs'
-      - '--path.sysfs=/host/sys'
-      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-      - '--no-collector.os'
-    ports:
-      - "9100:9100"
-    networks:
-      - grafana-net
 
 volumes:
-  influxdb-data:
-  influxdb-config:
   spark-data:
-  zookeeper_data:
-
-networks:
-  producer-net:
-    driver: bridge
-  consumer-net:
-    driver: bridge
-  influxdb-net:
-    driver: bridge
-  grafana-net:
-    driver: bridge
