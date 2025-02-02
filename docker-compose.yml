@@ -1,14 +1,16 @@
-version: "3.8"
-
 services:
   app:
     container_name: app
     build:
       context: ./Application/Api
       dockerfile: Dockerfile
-    restart: unless-stopped
     depends_on:
       - kafka
+    env_file:
+      - ./Application/Api/.env
+    command: >
+      sh -c "uvicorn main:app --host 0.0.0.0 --port 5000"
+    restart: unless-stopped
     ports:
       - "80:5000"
       - "443:5000"
@@ -45,6 +47,7 @@ services:
       - zookeeper
     ports:
       - "9092:9092"
+      - "7071:7071"
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
@@ -56,12 +59,16 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 100
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_JMX_PORT: 7071
+      JMX_EXPORTER_PORT: 7071
     networks:
       producer-net:
         ipv4_address: 172.20.0.2
       consumer-net:
         ipv4_address: 172.21.0.5
-
+    volumes:
+      - ./kafka-config/kafka.yml:/etc/jmx-exporter/kafka.yml
+      - ./jars/jmx_prometheus_javaagent.jar:/opt/bitnami/kafka/jmx_prometheus_javaagent.jar 
   spark-master:
     image: bitnami/spark:latest
     container_name: spark-master
