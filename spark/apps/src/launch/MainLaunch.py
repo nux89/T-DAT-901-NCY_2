@@ -1,5 +1,5 @@
 import sys
-sys.path.append("/opt/bitnami/spark/apps/src")  # 🔥 Correction du chemin
+sys.path.append("/opt/bitnami/spark/apps/src") 
 
 from config.SparkSessionCustom import SparkSessionCustom
 from launch.currencies.datamart.CurrenciesDatamart import CurrenciesDatamart

@@ -1,7 +1,7 @@
 import os
-from spark.apps.src.launch.currencies.LaunchCurrenciesConfig import RawCurrenciesConfig, FunctionalCurrenciesConfig, \
+from src.launch.currencies.LaunchCurrenciesConfig import RawCurrenciesConfig, FunctionalCurrenciesConfig, \
     absolute_path
-from spark.apps.src.launch.exchanges.LaunchExchangesConfig import RawExchangesConfig, FunctionalExchangesConfig, \
+from src.launch.exchanges.LaunchExchangesConfig import RawExchangesConfig, FunctionalExchangesConfig, \
     exchanges_absolute_path
 
 
