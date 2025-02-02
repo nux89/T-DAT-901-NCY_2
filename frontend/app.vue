@@ -1,82 +1,109 @@
 <template>
-  <div>
-    <div id="chart" style="width: 100%; height: 500px;"></div>
+  <div class="container">
+    <h1>Crypto Trading Chart</h1>
+    <div class="chart-container">
+      <div class="button-group">
+        <button 
+          v-for="crypto in cryptos" 
+          :key="crypto"
+          @click="changeCrypto(crypto)"
+          :class="{ active: currentCrypto === crypto }"
+        >
+          {{ crypto }}
+        </button>
+      </div>
+      <div id="chart" ref="chartContainer"></div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { createChart } from 'lightweight-charts'
-import { InfluxDB } from '@influxdata/influxdb-client'
 
-// Configuration InfluxDB
-const influxDB = new InfluxDB({
-  url: 'http://localhost:8086',
-  token: 'your_influxdb_token'
-})
+const chartContainer = ref(null)
+const chart = ref(null)
+const candlestickSeries = ref(null)
+const currentCrypto = ref('BTC')
+const cryptos = ['BTC', 'ETH', 'SOL']
+let updateInterval
 
-const org = 'your_org'
-const bucket = 'crypto_db'
-const queryApi = influxDB.getQueryApi(org)
+const changeCrypto = async (crypto) => {
+  console.log(`Changing to crypto: ${crypto}`)
+  currentCrypto.value = crypto
+  await updateChartData()
+}
 
-// Fonction pour récupérer les données depuis InfluxDB
-async function fetchCandleData() {
-  const fluxQuery = `
-    from(bucket: "${bucket}")
-      |> range(start: -1h)
-      |> filter(fn: (r) => r["_measurement"] == "CryptoCurrencyCandles")
-      |> sort(columns: ["_time"])
-  `
-  
+const fetchCryptoData = async (symbol) => {
   try {
-    const result = []
-    for await (const {values, tableMeta} of queryApi.iterateRows(fluxQuery)) {
-      const o = tableMeta.toObject(values)
-      // Parsez la chandelle depuis le champ minuteCandle
-      const candle = JSON.parse(o.minuteCandle)
-      result.push({
-        time: Math.floor(new Date(o._time).getTime() / 1000),
-        open: parseFloat(candle.openingPrice),
-        high: parseFloat(candle.highestPrice),
-        low: parseFloat(candle.lowestPrice),
-        close: parseFloat(candle.closurePrice)
-      })
+    console.log(`Fetching data for ${symbol}...`)
+    const response = await fetch(`http://localhost:8000/crypto/${symbol}`)
+    
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`)
     }
-    return result
+    
+    const data = await response.json()
+    console.log('Raw data from API:', data)
+    
+    if (!Array.isArray(data) || data.length === 0) {
+      console.warn('No data received from API')
+      return []
+    }
+
+    // Transformer et s'assurer que les timestamps sont uniques
+    const chartData = data
+      .map(item => ({
+        time: Math.floor(item.time), // Pas besoin de diviser par 1000 car déjà en secondes
+        open: parseFloat(item.open),
+        high: parseFloat(item.high),
+        low: parseFloat(item.low),
+        close: parseFloat(item.close)
+      }))
+      .sort((a, b) => a.time - b.time)
+      .filter((item, index, self) => 
+        index === 0 || item.time !== self[index - 1].time
+      )
+
+    console.log('First candle:', chartData[0])
+    console.log('Last candle:', chartData[chartData.length - 1])
+    console.log('Total candles:', chartData.length)
+    
+    return chartData
+
   } catch (error) {
     console.error('Error fetching data:', error)
     return []
   }
 }
 
-onMounted(async () => {
-  const chartOptions = {
+const initChart = () => {
+  if (!chartContainer.value) {
+    console.error('Chart container not found')
+    return
+  }
+
+  console.log('Initializing chart...')
+  
+  chart.value = createChart(chartContainer.value, {
+    width: 800,
+    height: 400,
     layout: {
-      textColor: 'black',
-      background: { type: 'solid', color: 'white' }
+      background: { color: '#ffffff' },
+      textColor: '#333',
+    },
+    grid: {
+      vertLines: { color: '#f0f0f0' },
+      horzLines: { color: '#f0f0f0' },
     },
     timeScale: {
       timeVisible: true,
-      secondsVisible: true,
-      rightOffset: 5,
-      barSpacing: 15,
-      fixRightEdge: true,
-      fixLeftEdge: true,
-      tickMarkFormatter: (time) => {
-        const date = new Date(time * 1000);
-        return date.toLocaleTimeString();
-      }
+      secondsVisible: false,
     },
-    grid: {
-      vertLines: { visible: true },
-      horzLines: { visible: true },
-    },
-  }
-  
-  const chart = createChart('chart', chartOptions)
+  })
 
-  // Série des chandeliers
-  const candlestickSeries = chart.addCandlestickSeries({
+  // Utiliser candlestickSeries au lieu de lineSeries
+  candlestickSeries.value = chart.value.addCandlestickSeries({
     upColor: '#26a69a',
     downColor: '#ef5350',
     borderVisible: false,
@@ -84,28 +111,97 @@ onMounted(async () => {
     wickDownColor: '#ef5350'
   })
 
-  // Fonction de mise à jour des données
-  async function updateChart() {
-    const candleData = await fetchCandleData()
-    if (candleData.length > 0) {
-      candlestickSeries.setData(candleData)
-    }
+  console.log('Chart initialized')
+}
+
+const updateChartData = async () => {
+  if (!candlestickSeries.value) {
+    console.error('Candlestick series not initialized')
+    return
   }
 
-  // Mise à jour initiale
-  await updateChart()
+  try {
+    const data = await fetchCryptoData(currentCrypto.value)
+    console.log(`Updating chart with ${data.length} candles`)
+    
+    if (data.length > 0) {
+      candlestickSeries.value.setData(data)
+      chart.value.timeScale().fitContent()
+      console.log('Chart data updated')
+    } else {
+      console.warn('No data to update chart')
+    }
+  } catch (error) {
+    console.error('Error updating chart:', error)
+  }
+}
 
-  // Mise à jour toutes les 10 secondes
-  const updateInterval = setInterval(updateChart, 10000)
+onMounted(() => {
+  console.log('Component mounted')
+  initChart()
+  updateChartData()
+  updateInterval = setInterval(updateChartData, 10000)
+})
 
-  // Nettoyage à la destruction du composant
-  onUnmounted(() => {
+onUnmounted(() => {
+  if (updateInterval) {
     clearInterval(updateInterval)
-  })
-
-  chart.timeScale().setVisibleLogicalRange({
-    from: 0,
-    to: 50
-  })
+  }
+  if (chart.value) {
+    chart.value.remove()
+  }
 })
 </script>
+
+<style scoped>
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+h1 {
+  text-align: center;
+  margin-bottom: 30px;
+  color: #333;
+}
+
+.chart-container {
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.button-group {
+  margin-bottom: 20px;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+button {
+  padding: 8px 16px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: white;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+button:hover {
+  background: #f0f0f0;
+}
+
+button.active {
+  background: #2962FF;
+  color: white;
+  border-color: #2962FF;
+}
+
+#chart {
+  width: 800px !important;
+  height: 400px !important;
+  margin: 0 auto;
+}
+</style>
