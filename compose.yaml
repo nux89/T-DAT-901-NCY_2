@@ -39,6 +39,10 @@ services:
       - "2181:2181"
     environment:
       ALLOW_ANONYMOUS_LOGIN: "yes"
+      ZOO_MAX_CLIENT_CNXNS: "0"
+      ZOO_4LW_COMMANDS_WHITELIST: "*"
+      ZOO_CLIENT_CNXN_SOCKET: "org.apache.zookeeper.ClientCnxnSocketNetty"
+      ZOO_ADMIN_ENABLE_SERVER: "false"
     healthcheck:
       test: ["CMD", "nc", "-z", "localhost", "2181"]
       interval: 10s
@@ -46,6 +50,8 @@ services:
       retries: 5
     networks:
       - producer-net
+    volumes:
+      - zookeeper_data:/bitnami/zookeeper
 
   kafka:
     image: bitnami/kafka:2.5.0
@@ -197,6 +203,7 @@ services:
     image: prom/node-exporter:latest
     container_name: node-exporter
     restart: unless-stopped
+    privileged: true
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
@@ -206,6 +213,7 @@ services:
       - '--path.rootfs=/rootfs'
       - '--path.sysfs=/host/sys'
       - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+      - '--no-collector.os'
     ports:
       - "9100:9100"
     networks:
@@ -215,6 +223,7 @@ volumes:
   influxdb-data:
   influxdb-config:
   spark-data:
+  zookeeper_data:
 
 networks:
   producer-net:
