@@ -1,10 +1,17 @@
 import time
 import os
 import requests
-from fastapi import FastAPI, BackgroundTasks
+import logging
+from fastapi import FastAPI
 from kafka import KafkaProducer
 from dotenv import load_dotenv
 from kafka.errors import NoBrokersAvailable
+import threading
+
+# Initialisation du logger
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
 # Charger les variables d'environnement depuis le fichier .env
 load_dotenv()
 
@@ -13,61 +20,66 @@ API_KEY = os.getenv('API_KEY')
 API_SECRET = os.getenv('API_SECRET')
 API_PASSPHRASE = os.getenv('API_PASSPHRASE')
 ENDPOINT = 'https://www.okx.com/api/v5/market/tickers?instType=SPOT'
-
-# Intervalle en secondes entre chaque récupération (configurable)
 INTERVAL_SECONDS = int(os.getenv('INTERVAL_SECONDS', 600))
 
 app = FastAPI()
 
-# Fonction pour créer le producteur Kafka avec des tentatives de reconnexion
 def create_kafka_producer():
     while True:
         try:
             producer = KafkaProducer(bootstrap_servers='kafka:9092')
-            print("Connexion au broker Kafka réussie.")
+            logger.info("Connexion au broker Kafka réussie.")
             return producer
         except NoBrokersAvailable:
-            print("Kafka n'est pas encore disponible, nouvelle tentative dans 5 secondes...")
+            logger.warning("Kafka n'est pas encore disponible, nouvelle tentative dans 5 secondes...")
             time.sleep(5)
 
-# Initialisation du producteur Kafka
 producer = create_kafka_producer()
 
-# Fonction pour récupérer les données de l'API OKX et les envoyer dans Kafka
 def fetch_and_send_data():
+    logger.info("Appel de `fetch_and_send_data` pour récupérer les données.")
     headers = {
         'OK-ACCESS-KEY': API_KEY,
         'OK-ACCESS-SIGN': API_SECRET,
         'OK-ACCESS-PASSPHRASE': API_PASSPHRASE,
     }
-
     try:
         response = requests.get(ENDPOINT, headers=headers)
         response.raise_for_status()
         data = response.json()
+        logger.info("Données récupérées depuis l'API OKX.")
 
-        # Envoi des données dans Kafka, en tant que message JSON
         for item in data.get('data', []):
-            producer.send('default_topic', str(item).encode('utf-8'))
+            try:
+                producer.send('default_topic', str(item).encode('utf-8'))
+                logger.info(f"Message envoyé: {item}")
+            except Exception as e:
+                logger.error(f"Erreur d'envoi vers Kafka pour le message {item}: {e}")
+        
         producer.flush()
-        print("Données envoyées dans Kafka avec succès.")
+        logger.info("Tous les messages ont été envoyés dans Kafka avec succès.")
 
     except requests.exceptions.RequestException as e:
-        print(f"Erreur lors de la récupération des données : {e}")
+        logger.error(f"Erreur lors de la récupération des données : {e}")
 
-# Route pour déclencher la récupération de données périodiquement
-@app.post("/start_fetch")
-def start_fetch_data(background_tasks: BackgroundTasks):
-    # Lancer la récupération des données en arrière-plan toutes les n secondes
-    background_tasks.add_task(schedule_fetch_data)
-    return {"status": f"Récupération des données toutes les {INTERVAL_SECONDS} secondes."}
-
-# Planification de la récupération périodique des données
 def schedule_fetch_data():
+    logger.info("Démarrage de la récupération périodique des données dans `schedule_fetch_data`.")
     while True:
         fetch_and_send_data()
+        logger.info(f"Attente de {INTERVAL_SECONDS} secondes avant la prochaine récupération.")
         time.sleep(INTERVAL_SECONDS)
+
+@app.on_event("startup")
+def start_periodic_fetch():
+    logger.info("Lancement de la tâche périodique au démarrage de l'application.")
+    threading.Thread(target=schedule_fetch_data, daemon=True).start()
 
 @app.get("/")
 def read_root():
     return {"Hello": "World"}
+
+if __name__ == "__main__":
+    logger.info("Démarrage de l'application et lancement de la tâche périodique.")
+    threading.Thread(target=schedule_fetch_data, daemon=True).start()
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=5000)
