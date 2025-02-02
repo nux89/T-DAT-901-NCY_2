@@ -189,6 +189,24 @@ services:
     networks:
       - grafana-net
 
+  frontend:
+    container_name: frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3000"
+    environment:
+      NUXT_PUBLIC_API_URL: http://app:5000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - app
+    networks:
+      - producer-net
+    restart: unless-stopped
+
 networks:
   influxdb-net:
     driver: bridge
