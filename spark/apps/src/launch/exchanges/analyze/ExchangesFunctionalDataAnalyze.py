@@ -2,10 +2,10 @@ from pyspark.sql.functions import col, from_unixtime, date_format
 from datetime import datetime
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
-from spark.apps.src.config.SparkSessionCustom import SparkSessionCustom
-from spark.apps.src.install.exchanges.schema.functional.schema import functional_schema
-from spark.apps.src.install.exchanges.schema.raw.schema import raw_schema
-from spark.apps.src.launch.exchanges.LaunchExchangesConfig import FunctionalExchangesConfig as config
+from src.config.SparkSessionCustom import SparkSessionCustom
+from src.install.exchanges.schema.functional.schema import functional_schema
+from src.install.exchanges.schema.raw.schema import raw_schema
+from src.launch.exchanges.LaunchExchangesConfig import FunctionalExchangesConfig as config
 
 
 class ExchangesFunctionalDataAnalyze(SparkSessionCustom):

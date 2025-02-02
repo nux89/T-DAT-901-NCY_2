@@ -2,9 +2,9 @@ from datetime import datetime
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 
-from spark.apps.src.launch.currencies.LaunchCurrenciesConfig import DatamartCurrenciesConfig as config
-from spark.apps.src.install.currencies.schema.functional.schema import functional_schema
-from spark.apps.src.launch.currencies.datamart.CandleBuilder import CandleBuilder
+from src.launch.currencies.LaunchCurrenciesConfig import DatamartCurrenciesConfig as config
+from src.install.currencies.schema.functional.schema import functional_schema
+from src.launch.currencies.datamart.CandleBuilder import CandleBuilder
 
 
 class CurrenciesDatamart:

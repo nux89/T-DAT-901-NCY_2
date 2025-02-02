@@ -1,9 +1,9 @@
 import os
 from spark.apps.src.launch.exchanges.LaunchExchangesConfig import RawExchangesConfig as config
 from pyspark.sql.functions import lit, udf, col
-from spark.apps.src.config.SparkSessionCustom import SparkSessionCustom
-from spark.apps.src.install.exchanges.schema.input.schema import input_schema
-from spark.apps.src.launch.common.utils import parse_kafka_df, get_dht
+from src.config.SparkSessionCustom import SparkSessionCustom
+from src.install.exchanges.schema.input.schema import input_schema
+from src.launch.common.utils import parse_kafka_df, get_dht
 
 
 class ExchangesRawDataPreprocess(SparkSessionCustom):

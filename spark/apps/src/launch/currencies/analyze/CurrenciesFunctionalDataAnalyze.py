@@ -1,8 +1,8 @@
 from pyspark.sql.functions import col
 from datetime import datetime
-from spark.apps.src.install.currencies.schema.functional.schema import functional_schema
-from spark.apps.src.install.currencies.schema.raw.schema import raw_schema
-from spark.apps.src.launch.currencies.LaunchCurrenciesConfig import FunctionalCurrenciesConfig as config
+from src.install.currencies.schema.functional.schema import functional_schema
+from src.install.currencies.schema.raw.schema import raw_schema
+from src.launch.currencies.LaunchCurrenciesConfig import FunctionalCurrenciesConfig as config
 
 
 class CurrenciesFunctionalDataAnalyze:

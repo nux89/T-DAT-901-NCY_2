@@ -5,8 +5,8 @@ from pyspark.sql.functions import col, sum, date_format, from_unixtime
 from pyspark.sql import DataFrame
 from pyspark.sql.window import Window
 
-from spark.apps.src.install.exchanges.schema.functional.schema import functional_schema
-from spark.apps.src.launch.exchanges.LaunchExchangesConfig import DatamartExchangesConfig as config, \
+from src.install.exchanges.schema.functional.schema import functional_schema
+from src.launch.exchanges.LaunchExchangesConfig import DatamartExchangesConfig as config, \
     DatamartExchangesConfig
 
 
