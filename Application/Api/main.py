@@ -7,6 +7,8 @@ from kafka import KafkaProducer
 from dotenv import load_dotenv
 from kafka.errors import NoBrokersAvailable
 import threading
+import json
+from datetime import datetime
 
 # Initialisation du logger
 logging.basicConfig(level=logging.INFO)
@@ -36,6 +38,24 @@ def create_kafka_producer():
 
 producer = create_kafka_producer()
 
+def format_currency_data(item):
+    return {
+        "CurrencyName": item.get('instId', '').split('-')[0],  # Premier élément de BTC-USDT
+        "ExchangeName": "OKX",
+        "Volume24H": item.get('vol24h', '0'),
+        "Price": item.get('last', '0'),
+        "TimeStamp": str(int(time.time()))
+    }
+
+def format_exchange_data(item):
+    return {
+        "TradeId": item.get('ts', str(int(time.time()))),
+        "Price": item.get('last', '0'),
+        "Quantity": item.get('vol24h', '0'),
+        "CurrencySymbol": item.get('instId', ''),
+        "TimeStamp": str(int(time.time()))
+    }
+
 def fetch_and_send_data():
     logger.info("Appel de `fetch_and_send_data` pour récupérer les données.")
     headers = {
@@ -51,10 +71,17 @@ def fetch_and_send_data():
 
         for item in data.get('data', []):
             try:
-                producer.send('default_topic', str(item).encode('utf-8'))
-                logger.info(f"Message envoyé: {item}")
+                # Formater les données pour les deux topics
+                currency_data = format_currency_data(item)
+                exchange_data = format_exchange_data(item)
+
+                # Envoyer aux topics respectifs
+                producer.send('default_topic', json.dumps(currency_data).encode('utf-8'))
+                producer.send('transaction_topic', json.dumps(exchange_data).encode('utf-8'))
+                
+                logger.info(f"Messages envoyés pour {currency_data['CurrencyName']}")
             except Exception as e:
-                logger.error(f"Erreur d'envoi vers Kafka pour le message {item}: {e}")
+                logger.error(f"Erreur d'envoi vers Kafka: {e}")
         
         producer.flush()
         logger.info("Tous les messages ont été envoyés dans Kafka avec succès.")
