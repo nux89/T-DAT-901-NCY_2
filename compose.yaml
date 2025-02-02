@@ -22,7 +22,7 @@ services:
       KAFKA__DEFAULT_TOPIC: default_topic
       KAFKA__TRANSACTION_TOPIC: transaction_topic
     networks:
-      - producer-net
+      - consumer-net
     volumes:
       - ./Application/Data/Trades/aggTrades:/app/app-data/trades/aggTrades:ro
     deploy:
@@ -43,7 +43,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - producer-net
+      - consumer-net
 
   kafka:
     image: bitnami/kafka:latest
@@ -67,7 +67,6 @@ services:
       KAFKA_JMX_PORT: 7071
       JMX_EXPORTER_PORT: 7071
     networks:
-      - producer-net
       - consumer-net
     volumes:
       - ./kafka-config/kafka.yml:/etc/jmx-exporter/kafka.yml
@@ -92,7 +91,32 @@ services:
       - influxdb
     networks:
       - consumer-net
-      - influxdb-net
+    volumes:
+      - ./spark/jars/spark-sql-kafka-0-10_2.12-3.5.4.jar:/opt/bitnami/spark/jars/spark-sql-kafka-0-10_2.12-3.5.4.jar
+
+  spark-consumer:
+    build:
+      context: ./spark
+      dockerfile: Dockerfile
+    container_name: spark-consumer
+    depends_on:
+      - spark-master
+      - kafka
+    environment:
+      SPARK_MASTER: spark://spark-master:7077
+      KAFKA_BROKER: kafka:9092
+      KAFKA_TOPIC: default_topic
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_BUCKET: your_bucket
+      INFLUXDB_ORG: your_org
+      INFLUXDB_TOKEN: your_influxdb_token
+    networks:
+      - consumer-net
+    volumes:
+      - ./spark/jars:/opt/spark/jars
+      - ./spark/jars/vertx-kafka-client-3.5.4.jar:/opt/spark/jars/vertx-kafka-client-3.5.4.jar
+      - ./spark/jars/kafka-clients-3.5.2.jar:/opt/spark/jars/kafka-clients-3.5.2.jar
+
 
   spark-worker:
     image: bitnami/spark:latest
@@ -123,8 +147,8 @@ services:
       - influxdb-data:/var/lib/influxdb2
       - influxdb-config:/etc/influxdb2
     networks:
+      - consumer-net
       - influxdb-net
-      - grafana-net
 
   grafana:
     image: grafana/grafana:latest
@@ -189,17 +213,15 @@ services:
     networks:
       - grafana-net
 
+volumes:
+  influxdb-data:
+  influxdb-config:
+  spark-data:
+
 networks:
   influxdb-net:
     driver: bridge
   grafana-net:
     driver: bridge
-  producer-net:
-    driver: bridge
   consumer-net:
     driver: bridge
-
-volumes:
-  influxdb-data:
-  influxdb-config:
-  spark-data:
