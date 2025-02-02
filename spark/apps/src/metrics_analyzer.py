@@ -1,7 +1,7 @@
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import (
     col, window, avg, stddev, max, min, expr, lag, lead,
-    date_format, year, month, day, hour, lit, struct, udf, first, last
+    date_format, year, month, day, hour, minute, lit, struct, udf, first, last
 )
 from pyspark.sql.types import *
 from pyspark.sql.window import Window
@@ -45,7 +45,8 @@ class CryptoAnalysisPipeline:
             StructField("year", IntegerType(), False),
             StructField("month", IntegerType(), False),
             StructField("day", IntegerType(), False),
-            StructField("hour", IntegerType(), False)
+            StructField("hour", IntegerType(), False),
+            StructField("minute", IntegerType(), True)  # Colonne minute ajoutée (nullable)
         ])
 
         self.technical_schema = StructType([
@@ -66,7 +67,8 @@ class CryptoAnalysisPipeline:
             StructField("year", IntegerType(), False),
             StructField("month", IntegerType(), False),
             StructField("day", IntegerType(), False),
-            StructField("hour", IntegerType(), False)
+            StructField("hour", IntegerType(), False),
+            StructField("minute", IntegerType(), True)  # Colonne minute ajoutée
         ])
         print("Schemas setup completed")
 
@@ -76,7 +78,7 @@ class CryptoAnalysisPipeline:
             # S'assurer que les données sont triées par timestamp
             pdf = pdf.sort_values('timestamp')
             
-            # Convertir la colonne close en float64 pour éviter les problèmes de type
+            # Conversion de la colonne close en float64
             pdf['close'] = pdf['close'].astype('float64')
             
             # Préparer le DataFrame résultat avec toutes les colonnes requises
@@ -86,11 +88,11 @@ class CryptoAnalysisPipeline:
                 'year': pdf['year'],
                 'month': pdf['month'],
                 'day': pdf['day'],
-                'hour': pdf['hour']
+                'hour': pdf['hour'],
+                'minute': pdf['minute']  # Ajout de la colonne minute
             })
 
             # Calcul des indicateurs techniques
-            # Conversion explicite en float64 pour tous les indicateurs
             result['sma_7'] = pdf['close'].rolling(window=7, min_periods=1).mean().astype('float64')
             result['sma_25'] = pdf['close'].rolling(window=25, min_periods=1).mean().astype('float64')
             result['sma_99'] = pdf['close'].rolling(window=99, min_periods=1).mean().astype('float64')
@@ -118,15 +120,16 @@ class CryptoAnalysisPipeline:
             result['bb_middle'] = sma.astype('float64')
             result['bb_lower'] = (sma - (std * 2)).astype('float64')
 
-            # Remplir les valeurs NaN avec 0 et s'assurer que toutes les colonnes ont le bon type
+            # Remplissage des valeurs NaN
             numeric_columns = result.select_dtypes(include=['float64']).columns
             result[numeric_columns] = result[numeric_columns].fillna(0.0)
             
-            # Conversion explicite des colonnes temporelles en int32
+            # Conversion des colonnes temporelles en int32
             result['year'] = result['year'].astype('int32')
             result['month'] = result['month'].astype('int32')
             result['day'] = result['day'].astype('int32')
             result['hour'] = result['hour'].astype('int32')
+            result['minute'] = result['minute'].astype('int32')
 
             return result
 
@@ -137,8 +140,10 @@ class CryptoAnalysisPipeline:
     def process_single_timeframe(self, df, timeframe: str):
         """Traite les données pour un timeframe spécifique"""
         try:
-            # Fenêtre de temps pour l'agrégation
+            # Définition de la durée de fenêtre en fonction du timeframe
             window_duration = {
+                "5m": "5 minutes",
+                "30m": "30 minutes",
                 "1h": "1 hour",
                 "4h": "4 hours",
                 "1d": "1 day"
@@ -148,7 +153,7 @@ class CryptoAnalysisPipeline:
             print("Input DataFrame schema:")
             df.printSchema()
             
-            # Création des bougies avec fonctions d'agrégation de Spark
+            # Création des bougies via agrégation Spark
             candles = df.groupBy(
                 window(df.ts, window_duration),
                 df.instId
@@ -160,7 +165,7 @@ class CryptoAnalysisPipeline:
                 expr("sum(cast(vol24h as double))").alias("volume")
             )
 
-            # Ajout des colonnes de partition
+            # Extraction des colonnes de date/heure, y compris la minute
             candles = candles.select(
                 col("window.start").alias("timestamp"),
                 col("instId").alias("symbol"),
@@ -168,7 +173,8 @@ class CryptoAnalysisPipeline:
                 year(col("window.start")).alias("year"),
                 month(col("window.start")).alias("month"),
                 day(col("window.start")).alias("day"),
-                hour(col("window.start")).alias("hour")
+                hour(col("window.start")).alias("hour"),
+                minute(col("window.start")).alias("minute")
             )
 
             print(f"Created candles for {timeframe} timeframe")
@@ -189,7 +195,7 @@ class CryptoAnalysisPipeline:
             .partitionBy(partition_cols) \
             .parquet(path)
 
-    def run_pipeline(self, timeframes: List[str] = ["1h", "4h", "1d"]):
+    def run_pipeline(self, timeframes: List[str] = ["5m", "30m", "1h", "4h", "1d"]):
         """Exécute le pipeline complet d'analyse"""
         try:
             print("Starting pipeline execution")
@@ -227,7 +233,7 @@ class CryptoAnalysisPipeline:
                 if result_dfs:
                     final_pandas_df = pd.concat(result_dfs, ignore_index=True)
                     
-                    # Reorder columns to match the technical_schema order
+                    # Réordonner les colonnes pour correspondre à l'ordre du technical_schema
                     final_pandas_df = final_pandas_df[
                         [
                             "timestamp",
@@ -247,11 +253,12 @@ class CryptoAnalysisPipeline:
                             "year",
                             "month",
                             "day",
-                            "hour"
+                            "hour",
+                            "minute"
                         ]
                     ]
                     
-                    # Conversion retour en Spark DataFrame
+                    # Conversion en Spark DataFrame
                     technical_df = self.spark.createDataFrame(final_pandas_df, self.technical_schema)
                     
                     print(f"Technical indicators computed for {timeframe}")
@@ -260,13 +267,16 @@ class CryptoAnalysisPipeline:
                     print("Sample technical indicators:")
                     technical_df.show(5, truncate=False)
                     
-                    # Chemins de sortie
+                    # Définition des chemins de sortie
                     candles_output_path = f"{self.output_base_path}/candles_{timeframe}"
                     technical_output_path = f"{self.output_base_path}/technical_{timeframe}"
                     
+                    # Définition des colonnes de partition en fonction du timeframe
                     partition_cols = ["symbol", "year", "month", "day"]
-                    if timeframe != "1d":
+                    if timeframe in ["1h", "4h"]:
                         partition_cols.append("hour")
+                    elif timeframe in ["5m", "30m"]:
+                        partition_cols.extend(["hour", "minute"])
                     
                     print(f"Writing candles to {candles_output_path}")
                     self.write_partitioned_data(candles_df, candles_output_path, partition_cols)
@@ -284,4 +294,4 @@ class CryptoAnalysisPipeline:
 
 if __name__ == "__main__":
     pipeline = CryptoAnalysisPipeline()
-    pipeline.run_pipeline(timeframes=["1h", "4h", "1d"])
+    pipeline.run_pipeline(timeframes=["5m", "30m", "1h", "4h", "1d"])
