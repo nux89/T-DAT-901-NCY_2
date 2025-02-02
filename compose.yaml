@@ -112,6 +112,7 @@ services:
       SPARK_MASTER: spark://spark-master:7077
       KAFKA_BROKER: kafka:9092
       KAFKA_TOPIC: default_topic
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       INFLUXDB_URL: http://influxdb:8086
       INFLUXDB_BUCKET: your_bucket
       INFLUXDB_ORG: your_org
