@@ -20,7 +20,7 @@ class CurrenciesRawDataPreprocess:
         return self.spark.readStream \
             .format("kafka") \
             .option("kafka.bootstrap.servers", os.environ["KAFKA_BOOTSTRAP_SERVERS"]) \
-            .option("subscribe", os.environ["KAFKA_DEFAULT_TOPIC"]) \
+            .option("subscribe", "default_topic") \
             .load()
 
     def transform(self, input_df, epoch_id):
