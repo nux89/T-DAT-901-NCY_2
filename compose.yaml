@@ -129,7 +129,6 @@ services:
 
   spark-worker:
     image: bitnami/spark:latest
-    container_name: spark-worker
     command: bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     depends_on:
       - spark-master
