@@ -10,6 +10,7 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
+    "@influxdata/influxdb-client": "^1.35.0",
     "lightweight-charts": "^4.2.3",
     "nuxt": "^3.15.4",
     "vue": "latest",

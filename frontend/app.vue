@@ -7,35 +7,49 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
 import { createChart } from 'lightweight-charts'
+import { InfluxDB } from '@influxdata/influxdb-client'
 
-// Fonction améliorée pour calculer la moyenne mobile
-function calculateSMA(data, periods) {
-  const sma = []
-  if (!data || data.length === 0) return sma
+// Configuration InfluxDB
+const influxDB = new InfluxDB({
+  url: 'http://localhost:8086',
+  token: 'your_influxdb_token'
+})
+
+const org = 'your_org'
+const bucket = 'crypto_db'
+const queryApi = influxDB.getQueryApi(org)
+
+// Fonction pour récupérer les données depuis InfluxDB
+async function fetchCandleData() {
+  const fluxQuery = `
+    from(bucket: "${bucket}")
+      |> range(start: -1h)
+      |> filter(fn: (r) => r["_measurement"] == "CryptoCurrencyCandles")
+      |> sort(columns: ["_time"])
+  `
   
-  for (let i = 0; i < data.length; i++) {
-    if (i < periods - 1) {
-      continue // Skip jusqu'à avoir assez de données
-    }
-    let sum = 0
-    for (let j = 0; j < periods; j++) {
-      if (!data[i - j] || typeof data[i - j].close !== 'number') {
-        sum = null
-        break
-      }
-      sum += data[i - j].close
-    }
-    if (sum !== null && data[i] && data[i].time) {
-      sma.push({
-        time: data[i].time,
-        value: sum / periods
+  try {
+    const result = []
+    for await (const {values, tableMeta} of queryApi.iterateRows(fluxQuery)) {
+      const o = tableMeta.toObject(values)
+      // Parsez la chandelle depuis le champ minuteCandle
+      const candle = JSON.parse(o.minuteCandle)
+      result.push({
+        time: Math.floor(new Date(o._time).getTime() / 1000),
+        open: parseFloat(candle.openingPrice),
+        high: parseFloat(candle.highestPrice),
+        low: parseFloat(candle.lowestPrice),
+        close: parseFloat(candle.closurePrice)
       })
     }
+    return result
+  } catch (error) {
+    console.error('Error fetching data:', error)
+    return []
   }
-  return sma
 }
 
-onMounted(() => {
+onMounted(async () => {
   const chartOptions = {
     layout: {
       textColor: 'black',
@@ -70,113 +84,21 @@ onMounted(() => {
     wickDownColor: '#ef5350'
   })
 
-  // Séries pour les moyennes mobiles
-  const sma20Series = chart.addLineSeries({
-    color: '#2962FF',
-    lineWidth: 2,
-    title: 'SMA 20',
-  })
-
-  const sma50Series = chart.addLineSeries({
-    color: '#FF6B6B',
-    lineWidth: 2,
-    title: 'SMA 50',
-  })
-
-  let currentCandle = {
-    open: null,
-    high: null,
-    low: null,
-    close: null,
-    time: null
+  // Fonction de mise à jour des données
+  async function updateChart() {
+    const candleData = await fetchCandleData()
+    if (candleData.length > 0) {
+      candlestickSeries.setData(candleData)
+    }
   }
 
-  let candleHistory = []
-  let currentCandleStartTime = Math.floor(Date.now() / 1000)
-  const CANDLE_DURATION = 30
+  // Mise à jour initiale
+  await updateChart()
 
-  // Générer données historiques
-  const initialData = []
-  const currentTime = Math.floor(Date.now() / 1000)
-  
-  // S'assurer d'avoir au moins 50 chandeliers pour la SMA50
-  for (let i = 50; i > 0; i--) {
-    const basePrice = 10
-    const time = currentTime - (i * CANDLE_DURATION)
-    const candle = {
-      time: time,
-      open: basePrice + Math.random(),
-      high: basePrice + 1 + Math.random(),
-      low: basePrice - 1 + Math.random(),
-      close: basePrice + Math.random()
-    }
-    initialData.push(candle)
-    candleHistory.push(candle)
-  }
+  // Mise à jour toutes les 10 secondes
+  const updateInterval = setInterval(updateChart, 10000)
 
-  // Définir les données initiales
-  candlestickSeries.setData(initialData)
-
-  // Calculer et définir les SMA initiales seulement si nous avons assez de données
-  const sma20Data = calculateSMA(candleHistory, 20)
-  const sma50Data = calculateSMA(candleHistory, 50)
-  
-  if (sma20Data.length > 0) sma20Series.setData(sma20Data)
-  if (sma50Data.length > 0) sma50Series.setData(sma50Data)
-
-  const updateInterval = setInterval(() => {
-    const newPrice = 10 + Math.random() * 2
-    const currentTime = Math.floor(Date.now() / 1000)
-
-    if (currentTime >= currentCandleStartTime + CANDLE_DURATION) {
-      if (currentCandle.open !== null) {
-        candlestickSeries.update(currentCandle)
-        candleHistory.push(currentCandle)
-
-        // Garder l'historique à une taille raisonnable
-        if (candleHistory.length > 100) {
-          candleHistory = candleHistory.slice(-100)
-        }
-
-        // Mettre à jour les SMA seulement si nous avons assez de données
-        const sma20 = calculateSMA(candleHistory, 20)
-        const sma50 = calculateSMA(candleHistory, 50)
-        
-        if (sma20.length > 0) {
-          sma20Series.update(sma20[sma20.length - 1])
-        }
-        if (sma50.length > 0) {
-          sma50Series.update(sma50[sma50.length - 1])
-        }
-      }
-
-      currentCandleStartTime = currentTime - (currentTime % CANDLE_DURATION)
-      currentCandle = {
-        open: newPrice,
-        high: newPrice,
-        low: newPrice,
-        close: newPrice,
-        time: currentCandleStartTime
-      }
-    } else {
-      if (currentCandle.open === null) {
-        currentCandle = {
-          open: newPrice,
-          high: newPrice,
-          low: newPrice,
-          close: newPrice,
-          time: currentCandleStartTime
-        }
-      } else {
-        currentCandle.high = Math.max(currentCandle.high, newPrice)
-        currentCandle.low = Math.min(currentCandle.low, newPrice)
-        currentCandle.close = newPrice
-        
-        candlestickSeries.update(currentCandle)
-      }
-    }
-  }, 1000)
-
+  // Nettoyage à la destruction du composant
   onUnmounted(() => {
     clearInterval(updateInterval)
   })
