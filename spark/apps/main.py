@@ -3,7 +3,7 @@ import sys
 sys.path.append("/opt/bitnami/spark/apps/src")
 
 from src.launch.MainLaunch import MainLaunch
-from src.launch.MainLaunch import MainLaunch
+from src.install.MainInstall import MainInstall
 
 
 # Configuration de logging pour styliser la sortie
