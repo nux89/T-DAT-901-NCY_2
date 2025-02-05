@@ -1,10 +1,13 @@
-from spark.apps.src.config.SparkSessionCustom import SparkSessionCustom
-from spark.apps.src.launch.currencies.datamart.CurrenciesDatamart import CurrenciesDatamart
-from spark.apps.src.launch.currencies.preprocess.CurrenciesRawDataPreprocess import CurrenciesRawDataPreprocess
-from spark.apps.src.launch.currencies.analyze.CurrenciesFunctionalDataAnalyze import CurrenciesFunctionalDataAnalyze
-from spark.apps.src.launch.exchanges.analyze.ExchangesFunctionalDataAnalyze import ExchangesFunctionalDataAnalyze
-from spark.apps.src.launch.exchanges.datamart.ExchangesDatamart import ExchangesDatamart
-from spark.apps.src.launch.exchanges.preprocess.ExchangesRawDataPreprocess import ExchangesRawDataPreprocess
+import sys
+sys.path.append("/opt/bitnami/spark/apps/src")  # 🔥 Correction du chemin
+
+from config.SparkSessionCustom import SparkSessionCustom
+from launch.currencies.datamart.CurrenciesDatamart import CurrenciesDatamart
+from launch.currencies.preprocess.CurrenciesRawDataPreprocess import CurrenciesRawDataPreprocess
+from launch.currencies.analyze.CurrenciesFunctionalDataAnalyze import CurrenciesFunctionalDataAnalyze
+# from launch.exchanges.preprocess.ExchangesRawDataPreprocess import ExchangesRawDataPreprocess
+# from launch.exchanges.analyze.ExchangesFunctionalDataAnalyze import ExchangesFunctionalDataAnalyze
+# from launch.exchanges.datamart.ExchangesDatamart import ExchangesDatamart
 
 
 class MainLaunch(SparkSessionCustom):

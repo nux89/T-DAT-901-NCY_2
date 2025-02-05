@@ -116,16 +116,19 @@ services:
       INFLUXDB_BUCKET: your_bucket
       INFLUXDB_ORG: your_org
       INFLUXDB_TOKEN: your_influxdb_token
+      PYTHONPATH: /opt/bitnami/spark/apps/src
     volumes:
       - ./spark/apps:/opt/spark/apps
       - ./spark/jars:/opt/spark/jars
-    command: >
-      /opt/spark/bin/spark-submit
-      --master spark://spark-master:7077
-      --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0
-      /opt/spark/apps/your_consumer_app.py
+      - ./spark/apps:/opt/bitnami/spark/apps
     networks:
       - consumer-net
+    command:
+      sh -c "pip3 install --no-cache-dir influxdb-client pyspark spark &&
+           /opt/bitnami/spark/bin/spark-submit
+           --master spark://spark-master:7077
+           --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0
+           /opt/bitnami/spark/apps/main.py"
 
   spark-worker:
     image: bitnami/spark:latest

@@ -1,9 +1,9 @@
 import os
 from pyspark.sql.functions import lit
 
-from spark.apps.src.launch.common.utils import get_dht, parse_kafka_df
-from spark.apps.src.launch.currencies.LaunchCurrenciesConfig import RawCurrenciesConfig as config
-from spark.apps.src.install.currencies.schema.input.schema import input_schema
+from src.launch.common.utils import get_dht, parse_kafka_df
+from src.launch.currencies.LaunchCurrenciesConfig import RawCurrenciesConfig as config
+from src.install.currencies.schema.input.schema import input_schema
 
 
 class CurrenciesRawDataPreprocess:

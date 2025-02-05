@@ -5,8 +5,8 @@ from pyspark.sql.window import Window
 from pyspark.sql import DataFrame, Row
 from pyspark.sql.functions import col, min, max, first, last
 
-from spark.apps.src.install.currencies.schema.datamart.schema import candle_schema
-from spark.apps.src.launch.currencies.LaunchCurrenciesConfig import DatamartCurrenciesConfig
+from src.install.currencies.schema.datamart.schema import candle_schema
+from src.launch.currencies.LaunchCurrenciesConfig import DatamartCurrenciesConfig
 
 
 class CandleBuilder:

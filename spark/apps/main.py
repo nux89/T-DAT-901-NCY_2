@@ -1,6 +1,10 @@
 import logging
-from spark.apps.src.launch.MainLaunch import MainLaunch
-from spark.apps.src.install.MainInstall import MainInstall
+import sys
+sys.path.append("/opt/bitnami/spark/apps/src")
+
+from src.launch.MainLaunch import MainLaunch
+from src.launch.MainLaunch import MainLaunch
+
 
 # Configuration de logging pour styliser la sortie
 logger = logging.getLogger("kafka-messages")
