@@ -121,7 +121,7 @@ services:
     networks:
       - consumer-net
     command:
-      sh -c "pip3 install --no-cache-dir influxdb-client pyspark spark &&
+      sh -c "pip3 install --no-cache-dir influxdb-client pyspark spark pandas &&
            /opt/bitnami/spark/bin/spark-submit
            --master spark://spark-master:7077
            --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0
