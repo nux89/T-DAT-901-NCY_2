@@ -1,16 +1,23 @@
 FROM bitnami/spark:latest
 
-WORKDIR /app
-
-# Passer en root temporairement pour installer les dépendances
+# Installation des dépendances système
 USER root
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Installation des dépendances Python
+RUN pip install pyspark confluent_kafka
 
-# Revenir à l’utilisateur non-root pour exécuter Spark
-USER 1001
+# Téléchargement du connecteur Spark-Kafka
+RUN mkdir -p /opt/spark/jars && \
+    curl -o /opt/spark/jars/spark-sql-kafka-0-10_2.12-3.5.0.jar https://repo1.maven.org/maven2/org/apache/spark/spark-sql-kafka-0-10_2.12/3.5.0/spark-sql-kafka-0-10_2.12-3.5.0.jar && \
+    curl -o /opt/spark/jars/kafka-clients-3.5.0.jar https://repo1.maven.org/maven2/org/apache/kafka/kafka-clients/3.5.0/kafka-clients-3.5.0.jar
 
-COPY . .
+# Définition des variables d'environnement
+ENV SPARK_MASTER "local[*]"
 
-CMD ["spark-submit", "--master", "spark://spark-master:7077", "/app/consumer.py"]
+# Copie du script PySpark dans le container
+WORKDIR /app
+COPY consumer.py /app/
+
+# Commande d'exécution du script
+CMD ["spark-submit", "--master", "local[*]", "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0", "/app/consumer.py"]

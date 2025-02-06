@@ -58,14 +58,13 @@ services:
     networks:
       - kafka_network
 
-  pyspark:
+  pyspark-streaming:
     build: ./pyspark
-    container_name: pyspark
-    command: spark-submit /app/consumer.py
-    volumes:
-      - ./data:/data
+    container_name: pyspark-streaming
     depends_on:
       - kafka
+    volumes:
+      - ./data:/data
     networks:
       - kafka_network
 
