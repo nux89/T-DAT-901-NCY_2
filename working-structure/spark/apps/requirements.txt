@@ -1,0 +1,5 @@
+pandas
+influxdb-client
+kafka-python
+pyspark==3.5.0
+py4j==0.10.9.7

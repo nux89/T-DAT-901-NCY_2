@@ -7,6 +7,7 @@ services:
       - "2181:2181"
     networks:
       - kafka_network
+      - consumer-net
 
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
@@ -20,6 +21,7 @@ services:
       - "8081:8080"
     networks:
       - kafka_network
+      - consumer-net
 
   kafka:
     image: wurstmeister/kafka
@@ -35,6 +37,7 @@ services:
       - zookeeper
     networks:
       - kafka_network
+      - consumer-net
 
   influxdb:
     image: influxdb:2.7
@@ -45,6 +48,9 @@ services:
       - INFLUXDB_DB=crypto_db
     volumes:
       - influxdb-storage:/var/lib/influxdb2
+    networks:
+      - consumer-net
+      - influxdb-net
 
   api:
     build: ./api
@@ -57,21 +63,83 @@ services:
       - kafka
     networks:
       - kafka_network
+      - consumer-net
 
-  pyspark:
-    build: ./pyspark
-    container_name: pyspark
-    command: spark-submit /app/consumer.py
-    volumes:
-      - ./data:/data
+  spark-master:
+    build:
+      context: ./spark/apps
+    container_name: spark-master
     depends_on:
+      - api
       - kafka
+      - influxdb
+    ports:
+      - "7077:7077"
+      - "8080:8080"
+    environment:
+      SPARK_MASTER_HOST: spark-master
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     networks:
-      - kafka_network
+      - consumer-net
+
+  spark-consumer:
+    build:
+      context: ./spark/apps
+      dockerfile: Dockerfile
+    container_name: spark-consumer
+    depends_on:
+      - spark-master
+      - kafka
+      - influxdb
+    user: root # Ajout pour exécuter en tant que root
+    environment:
+      SPARK_MASTER: spark://spark-master:7077
+      KAFKA_BROKER: kafka:9092
+      KAFKA_TOPIC: default_topic
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_BUCKET: your_bucket
+      INFLUXDB_ORG: your_org
+      INFLUXDB_TOKEN: your_influxdb_token
+      PYTHONPATH: /opt/bitnami/spark/apps/src
+    volumes:
+      - ./spark/apps:/opt/spark/apps
+      - ./spark/jars:/opt/spark/jars
+      - ./spark/apps:/opt/bitnami/spark/apps
+    networks:
+      - consumer-net
+    command:
+      sh -c "pip3 install --no-cache-dir influxdb-client pyspark spark pandas &&
+      /opt/bitnami/spark/bin/spark-submit
+      --master spark://spark-master:7077
+      --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.0.0
+      /opt/bitnami/spark/apps/main.py"
+
+  spark-worker:
+    build:
+      context: ./spark/apps
+      dockerfile: Dockerfile
+    command: bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    depends_on:
+      - spark-master
+    environment:
+      SPARK_MODE: worker
+      SPARK_WORKER_CORES: 2
+      SPARK_WORKER_MEMORY: 2g
+    networks:
+      - consumer-net
 
 volumes:
   influxdb-storage:
 
 networks:
+  producer-net:
+    driver: bridge
+  consumer-net:
+    driver: bridge
+  influxdb-net:
+    driver: bridge
+  grafana-net:
+    driver: bridge
   kafka_network:
     driver: bridge
