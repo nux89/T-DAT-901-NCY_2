@@ -58,14 +58,16 @@ services:
     networks:
       - kafka_network
 
-  # pyspark:
-  #   build: ./pyspark
-  #   container_name: pyspark
-  #   depends_on:
-  #     - kafka
-  #   volumes:
-  #     - ./data:/data
-  #     - ./pyspark:/app
+  pyspark:
+    build: ./pyspark
+    container_name: pyspark
+    command: spark-submit /app/consumer.py
+    volumes:
+      - ./data:/data
+    depends_on:
+      - kafka
+    networks:
+      - kafka_network
 
 volumes:
   influxdb-storage:

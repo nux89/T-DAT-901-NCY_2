@@ -1,4 +1,8 @@
 fastapi
 uvicorn
 requests
-confluent-kafka
+kafka-python
+schedule
+python-dotenv
+pandas
+pyarrow
