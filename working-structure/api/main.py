@@ -21,7 +21,7 @@ API_KEY = os.getenv('API_KEY', 'default_key')
 API_SECRET = os.getenv('API_SECRET', 'default_secret')
 API_PASSPHRASE = os.getenv('API_PASSPHRASE', 'default_passphrase')
 ENDPOINT = 'https://www.okx.com/api/v5/market/tickers?instType=SPOT'
-INTERVAL_SECONDS = int(os.getenv('INTERVAL_SECONDS', 600))
+INTERVAL_SECONDS = int(os.getenv('INTERVAL_SECONDS', 60))
 KAFKA_BROKER = os.getenv('KAFKA_BROKER', 'kafka:9092')
 TOPIC = "crypto_prices"
 
@@ -35,7 +35,7 @@ def create_kafka_producer():
                 value_serializer=lambda v: json.dumps(v).encode('utf-8'),
                 acks='all',
                 retries=5,
-                request_timeout_ms=60000,  # Augmenter le timeout à 60 secondes
+                request_timeout_ms=10000, 
                 linger_ms=500  # Laisser un petit délai avant d'envoyer les batches
             )
             logger.info("✅ Connexion au broker Kafka réussie.")
