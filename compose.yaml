@@ -58,7 +58,7 @@ services:
       - zookeeper_data:/bitnami/zookeeper
 
   kafka:
-    image: bitnami/kafka:2.5.0
+    image: bitnami/kafka:latest
     container_name: kafka
     depends_on:
       zookeeper:
@@ -98,7 +98,9 @@ services:
       - consumer-net
 
   spark-consumer:
-    image: bitnami/spark:latest
+    build:
+      context: ./spark/apps
+      dockerfile: Dockerfile
     container_name: spark-consumer
     depends_on:
       - spark-master
@@ -128,7 +130,9 @@ services:
            /opt/bitnami/spark/apps/main.py"
 
   spark-worker:
-    image: bitnami/spark:latest
+    build:
+      context: ./spark/apps
+      dockerfile: Dockerfile
     command: bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     depends_on:
       - spark-master
