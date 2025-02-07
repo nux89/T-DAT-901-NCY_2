@@ -26,14 +26,15 @@ RUN cd /opt/bitnami/spark/jars && \
 
 WORKDIR /opt/bitnami/spark/apps
 
-# Copie des fichiers nécessaires
+# Copie et configuration des fichiers
 COPY requirements.txt .
-COPY src/ .
+COPY src/ src/
 
 # Installation des dépendances Python
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir wheel setuptools && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements.txt && \
+    chown -R 1001:1001 /opt/bitnami/spark/apps
 
 # Configuration de l'environnement
 ENV SPARK_MASTER_HOST=spark-master \
@@ -44,17 +45,6 @@ ENV SPARK_MASTER_HOST=spark-master \
 # Exposition des ports
 EXPOSE 7077 8080
 
-# Retour à l'utilisateur non-root
-USER 1001
+# Changement vers l'utilisateur non-root
 
-# Commande par défaut
-CMD ["python", "main.py"]
 
-# Copie des scripts Python
-COPY src/ /opt/bitnami/spark/apps/src/
-
-# Script d'entrée
-COPY entrypoint.sh /opt/bitnami/spark/apps/
-RUN chmod +x /opt/bitnami/spark/apps/entrypoint.sh
-
-ENTRYPOINT ["/opt/bitnami/spark/apps/entrypoint.sh"]

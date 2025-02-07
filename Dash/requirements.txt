@@ -1,0 +1,5 @@
+pandas
+dash
+pyarrow
+plotly
+dash-bootstrap-components
