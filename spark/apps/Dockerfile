@@ -1,4 +1,4 @@
-FROM bitnami/spark:3.5
+FROM bitnami/spark:3.4.1
 
 USER root
 
@@ -49,3 +49,12 @@ USER 1001
 
 # Commande par défaut
 CMD ["python", "main.py"]
+
+# Copie des scripts Python
+COPY src/ /opt/bitnami/spark/apps/src/
+
+# Script d'entrée
+COPY entrypoint.sh /opt/bitnami/spark/apps/
+RUN chmod +x /opt/bitnami/spark/apps/entrypoint.sh
+
+ENTRYPOINT ["/opt/bitnami/spark/apps/entrypoint.sh"]

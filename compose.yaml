@@ -105,7 +105,8 @@ services:
       - SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED=no
       - SPARK_SSL_ENABLED=no
       - SPARK_CHECKPOINT_DIR=/opt/bitnami/spark/data/checkpoints/timeseries
-      - SPARK_PYTHON_APP=timeseries_processor.py
+      - SPARK_PYTHON_APP=src/timeseries_processor.py
+      - SPARK_PYTHON_PATH=/opt/bitnami/spark/apps
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
     volumes:
       - spark-data:/opt/bitnami/spark/data
